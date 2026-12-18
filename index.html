@@ -1,0 +1,1983 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tulip Bouquet</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #050505;
+      overflow: hidden;
+      font-family: Consolas, "JetBrains Mono", "Courier New", "DejaVu Sans Mono", Menlo, monospace;
+      color: #bebebe;
+      touch-action: pan-y;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #050505;
+      user-select: none;
+    }
+
+    canvas#scene {
+      display: block;
+      background: #050505;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    canvas#scene:active {
+      cursor: grabbing;
+    }
+
+    /* Ultra-subtle floating controls */
+    #controls {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      display: flex;
+      gap: 8px;
+      z-index: 20;
+      opacity: 0.42;
+      transition: opacity 0.4s ease;
+    }
+
+    #controls:hover,
+    #controls:focus-within,
+    #controls.active {
+      opacity: 0.95;
+    }
+
+    .icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 224, 190, 0.18);
+      background: rgba(18, 16, 15, 0.62);
+      color: rgba(240, 228, 212, 0.85);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+    }
+
+    .icon-btn:hover {
+      background: rgba(38, 30, 26, 0.85);
+      border-color: rgba(255, 214, 160, 0.45);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.93);
+    }
+
+    .icon-btn svg {
+      width: 15px;
+      height: 15px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Share / Personalize popover */
+    #popover {
+      position: fixed;
+      top: 56px;
+      right: 14px;
+      width: min(290px, calc(100vw - 28px));
+      padding: 14px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 220, 180, 0.18);
+      background: rgba(14, 12, 12, 0.92);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+      z-index: 30;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    #popover.open {
+      display: flex;
+    }
+
+    #popover label {
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      color: #a89f96;
+      text-transform: uppercase;
+    }
+
+    #nameInput {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 220, 180, 0.22);
+      background: rgba(255, 255, 255, 0.05);
+      color: #f4ebe1;
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+    }
+
+    #nameInput:focus {
+      border-color: rgba(246, 152, 170, 0.65);
+    }
+
+    .pop-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .pop-btn {
+      flex: 1;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 214, 170, 0.25);
+      background: rgba(246, 112, 146, 0.2);
+      color: #ffe8e2;
+      font-family: inherit;
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 0.2s ease;
+    }
+
+    .pop-btn:hover {
+      background: rgba(246, 112, 146, 0.34);
+    }
+
+    .pop-btn.secondary {
+      background: rgba(255, 255, 255, 0.06);
+      color: #d6ccc2;
+    }
+
+    .pop-btn.secondary:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    #toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(12px);
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(20, 18, 17, 0.9);
+      border: 1px solid rgba(255, 214, 160, 0.28);
+      color: #f5e6d3;
+      font-size: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 40;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="scene"></canvas>
+  </div>
+
+  <div id="controls" aria-label="Playback and share controls">
+    <button id="playBtn" class="icon-btn" title="Play / Pause (Space)" aria-label="Play or pause">
+      <svg id="playIcon" viewBox="0 0 24 24">
+        <rect x="6" y="4" width="4" height="16"></rect>
+        <rect x="14" y="4" width="4" height="16"></rect>
+      </svg>
+    </button>
+    <button id="replayBtn" class="icon-btn" title="Replay Intro (R)" aria-label="Replay intro">
+      <svg viewBox="0 0 24 24">
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+        <path d="M3 3v5h5"></path>
+      </svg>
+    </button>
+    <button id="shareBtn" class="icon-btn" title="Edit Name & Copy Share URL" aria-label="Edit name and share">
+      <svg viewBox="0 0 24 24">
+        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+      </svg>
+    </button>
+  </div>
+
+  <div id="popover" role="dialog" aria-label="Personalize link">
+    <label for="nameInput">HUD Label / Name</label>
+    <input id="nameInput" type="text" maxlength="36" placeholder="flowersfor.Anjali" />
+    <div class="pop-row">
+      <button id="copyUrlBtn" class="pop-btn">Copy Share URL</button>
+      <button id="closePopBtn" class="pop-btn secondary">Done</button>
+    </div>
+  </div>
+
+  <div id="toast">Share URL copied</div>
+
+  <script>
+  (() => {
+    "use strict";
+
+    // =========================================================================
+    // Constants (ported faithfully from boqute.py)
+    // =========================================================================
+    const BASE_W = 1080;
+    const BASE_H = 1920;
+    const INTRO_SECONDS = 4.0;
+    const LOOP_SECONDS = 11.0;
+    const BACKGROUND = [5, 5, 5];
+    const SEED = 7;
+
+    const PAPER_TIMES = [0.00, 0.42];
+    const TULIP_TIMES = [0.14, 0.88];
+    const SPRAY_TIMES = [0.26, 0.92];
+    const RIBBON_TIMES = [0.62, 0.97];
+    const BLOOM_TIMES = [0.52, 1.00];
+    const ENTRY_DISTANCE = 8.5;
+    const ENTRY_FLIGHT = 0.52;
+    const ENTRY_DIP = 0.09;
+
+    const TULIPS = [
+      [0.05, -1.05], [-1.00, -0.85], [0.98, -0.72], [-1.60, -0.15],
+      [1.55, -0.15], [-0.52, -0.20], [0.55, -0.15], [-1.12, 0.62],
+      [1.08, 0.66], [0.08, 0.62], [-0.45, 1.25], [0.62, 1.30]
+    ];
+    const TULIP_HEIGHT = 1.24;
+    const TULIP_WIDTH = 1.16;
+    const DEW_PER_PETAL = 3;
+    const LEAF_COUNT = 20;
+    const SPRAY_COUNT = 40;
+    const BLOSSOMS_PER_SPRAY = 11;
+
+    const TURN_ANGLE = 23.0;
+    const SWAY = 0.05;
+    const BREATH = 0.22;
+    const CAMERA_TILT = 20.0;
+    const CAMERA_DISTANCE = 17.0;
+    const VIEW_WIDTH = 5.7;
+    const CENTER_HEIGHT = -0.55;
+
+    const SUN_SHADOW = 0.30;
+    const SUN_DRIFT = 0.9;
+    const DUST_COUNT = 70;
+    const DUST_SIZE = 24;
+    const RAY_LIGHT = 0.30;
+    const GROW_GLOW = 0.95;
+
+    const PETAL_COUNT = 190;
+    const FALLING_PETALS = 30;
+    const PETAL_SIZE = [0.17, 0.30];
+    const VORTEX_TURNS = 1.6;
+    const VORTEX_ARMS = 3;
+    const VORTEX_FLIGHT = 0.52;
+
+    const CELL_FILL = 0.56;
+    const BRIGHTNESS = 1.55;
+    const OUTLINE = 0.52;
+    const OCCLUSION = 0.62;
+    const TRANSLUCENCY = 0.42;
+
+    const PETAL_PINK = [246, 112, 146];
+    const PETAL_DEEP = [206, 30, 86];
+    const PETAL_PALE = [255, 230, 226];
+    const PETAL_BASE = [244, 226, 170];
+    const STEM_COLOR = [112, 150, 70];
+    const LEAF_LIGHT = [116, 160, 66];
+    const LEAF_DARK = [22, 56, 26];
+    const TWIG_COLOR = [116, 136, 60];
+    const BLOSSOM_COLORS = [
+      [255, 246, 224],
+      [255, 246, 224],
+      [236, 150, 168],
+      [188, 196, 134]
+    ];
+    const PAPER_LIGHT = [250, 228, 196];
+    const PAPER_DARK = [150, 108, 76];
+    const PAPER_RIM = [255, 244, 216];
+    const RIBBON_LIGHT = [255, 176, 180];
+    const RIBBON_DARK = [176, 78, 92];
+    const SUN_COLOR = [255, 232, 198];
+    const SHADE_COLOR = [228, 184, 170];
+    const DUST_COLOR = "rgb(255, 206, 130)";
+    const RAY_COLOR = [255, 176, 104];
+    const GLOW_COLOR = [255, 214, 140];
+    const ANTHER_COLOR = [92, 62, 40];
+    const PISTIL_COLOR = [222, 218, 132];
+    const HUD_COLOR = "rgb(190, 190, 190)";
+    const HUD_DIM = "rgb(130, 130, 130)";
+    const HUD_SIZE = 25;
+    const HUD_MARGIN = 56;
+    const FONT_STACK = 'Consolas, "JetBrains Mono", "Courier New", "DejaVu Sans Mono", Menlo, monospace';
+
+    const EMPTY_M = 0, TULIP_M = 1, STEM_M = 2, LEAF_M = 3, BLOSSOM_M = 4, PAPER_M = 5, RIBBON_M = 6, PETAL_M = 7;
+
+    const TOKENS = [
+      [" ", " ", " "],
+      ["(;)", "tulip()", "tulip{}bloom()"],
+      ["|;", "stem|", "stem()"],
+      [";,", "leaf;", "leaf()"],
+      ["*", "*o", "@*"],
+      [":;", "wrap=", "paper[]="],
+      ["=-", "bow()", "ribbon[]"],
+      ["~", "petal", "petal"]
+    ];
+
+    const SHINE_TABLE = new Float32Array([0, 0.10, 0.08, 0.12, 0.05, 0.08, 0.40, 0.10]);
+    const AMBIENT_TABLE = new Float32Array([0, 0.50, 0.42, 0.36, 0.66, 0.42, 0.50, 0.60]);
+
+    const TAU = Math.PI * 2;
+    const KNOT = [0.0, -2.30, 0.0];
+    const keyLen = Math.hypot(-0.62, 0.55, 0.56);
+    const KEY_X = -0.62 / keyLen, KEY_Y = 0.55 / keyLen, KEY_Z = 0.56 / keyLen;
+
+    // =========================================================================
+    // Personalization via URL query (?for=... or ?name=...)
+    // =========================================================================
+    const params = new URLSearchParams(window.location.search);
+    const initialFor = params.get("for") || params.get("name") || "";
+    let username = initialFor.trim() ? (initialFor.trim().includes(".") || initialFor.trim().includes(" ") ? initialFor.trim() : `flowersfor.${initialFor.trim()}`) : "flowersfor.Anjali";
+
+    // =========================================================================
+    // Seeded PRNG (mulberry32 + Box-Muller normal)
+    // =========================================================================
+    class SeededRNG {
+      constructor(seed) {
+        this.state = seed >>> 0;
+        this.hasSpare = false;
+        this.spare = 0;
+      }
+      random() {
+        let t = (this.state += 0x6D2B79F5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      }
+      uniform(a = 0, b = 1) {
+        return a + (b - a) * this.random();
+      }
+      integers(max) {
+        return Math.floor(this.random() * max);
+      }
+      normal(mean = 0, std = 1) {
+        if (this.hasSpare) {
+          this.hasSpare = false;
+          return mean + std * this.spare;
+        }
+        let u, v, s;
+        do {
+          u = this.random() * 2 - 1;
+          v = this.random() * 2 - 1;
+          s = u * u + v * v;
+        } while (s >= 1 || s === 0);
+        const mul = Math.sqrt((-2.0 * Math.log(s)) / s);
+        this.spare = v * mul;
+        this.hasSpare = true;
+        return mean + std * (u * mul);
+      }
+      permutation(n) {
+        const arr = new Int32Array(n);
+        for (let i = 0; i < n; i++) arr[i] = i;
+        for (let i = n - 1; i > 0; i--) {
+          const j = this.integers(i + 1);
+          const tmp = arr[i];
+          arr[i] = arr[j];
+          arr[j] = tmp;
+        }
+        return arr;
+      }
+    }
+
+    // =========================================================================
+    // Math & geometry helpers
+    // =========================================================================
+    function clamp(x, lo, hi) {
+      return x < lo ? lo : x > hi ? hi : x;
+    }
+
+    function smoothstep(lo, hi, x) {
+      const t = clamp((x - lo) / (hi - lo), 0.0, 1.0);
+      return t * t * (3.0 - 2.0 * t);
+    }
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function mixRGB(c1, c2, t) {
+      return [
+        c1[0] + (c2[0] - c1[0]) * t,
+        c1[1] + (c2[1] - c1[1]) * t,
+        c1[2] + (c2[2] - c1[2]) * t
+      ];
+    }
+
+    function normalize3(x, y, z) {
+      const d = Math.hypot(x, y, z) || 1e-9;
+      return [x / d, y / d, z / d];
+    }
+
+    function cross3(ax, ay, az, bx, by, bz) {
+      return [
+        ay * bz - az * by,
+        az * bx - ax * bz,
+        ax * by - ay * bx
+      ];
+    }
+
+    function domeHeight(x, z) {
+      return 1.55 - 0.24 * x * x - 0.62 * z;
+    }
+
+    function flowerFrame(axis, spin) {
+      const ref = Math.abs(axis[1]) > 0.9 ? [0, 0, 1] : [0, 1, 0];
+      const side = normalize3(...cross3(ref[0], ref[1], ref[2], axis[0], axis[1], axis[2]));
+      const other = cross3(side[0], side[1], side[2], axis[0], axis[1], axis[2]);
+      const c = Math.cos(spin), s = Math.sin(spin);
+      return [
+        [c * side[0] + s * other[0], c * side[1] + s * other[1], c * side[2] + s * other[2]],
+        [axis[0], axis[1], axis[2]],
+        [c * other[0] - s * side[0], c * other[1] - s * side[1], c * other[2] - s * side[2]]
+      ];
+    }
+
+    function applyFrame(vx, vy, vz, f) {
+      return [
+        vx * f[0][0] + vy * f[1][0] + vz * f[2][0],
+        vx * f[0][1] + vy * f[1][1] + vz * f[2][1],
+        vx * f[0][2] + vy * f[1][2] + vz * f[2][2]
+      ];
+    }
+
+    function bezier(pts, n) {
+      const out = new Array(n);
+      const p0 = pts[0], p1 = pts[1], p2 = pts[2], p3 = pts[3];
+      for (let i = 0; i < n; i++) {
+        const t = n === 1 ? 0 : i / (n - 1);
+        const u = 1 - t;
+        const b0 = u * u * u;
+        const b1 = 3 * t * u * u;
+        const b2 = 3 * t * t * u;
+        const b3 = t * t * t;
+        out[i] = [
+          b0 * p0[0] + b1 * p1[0] + b2 * p2[0] + b3 * p3[0],
+          b0 * p0[1] + b1 * p1[1] + b2 * p2[1] + b3 * p3[1],
+          b0 * p0[2] + b1 * p1[2] + b2 * p2[2] + b3 * p3[2]
+        ];
+      }
+      return out;
+    }
+
+    function pathLength(path) {
+      let len = 0;
+      for (let i = 1; i < path.length; i++) {
+        len += Math.hypot(
+          path[i][0] - path[i - 1][0],
+          path[i][1] - path[i - 1][1],
+          path[i][2] - path[i - 1][2]
+        );
+      }
+      return len;
+    }
+
+    function resample(path, n) {
+      const out = new Array(n);
+      const maxIdx = path.length - 1;
+      for (let i = 0; i < n; i++) {
+        const f = (n === 1 ? 0 : i / (n - 1)) * maxIdx;
+        const lo = Math.floor(f);
+        const hi = Math.min(maxIdx, lo + 1);
+        const t = f - lo;
+        out[i] = [
+          lerp(path[lo][0], path[hi][0], t),
+          lerp(path[lo][1], path[hi][1], t),
+          lerp(path[lo][2], path[hi][2], t)
+        ];
+      }
+      return out;
+    }
+
+    // 4th-degree polynomial evaluation for tulip petal profile (exact least-squares fit of boqute.py knots)
+    function polyFit4(ys) {
+      const xs = [0.0, 0.14, 0.42, 0.75, 1.0];
+      // Exact Lagrange interpolation for 5 points -> evaluate directly via Neville's algorithm or return coeffs
+      return (x) => {
+        let sum = 0;
+        for (let i = 0; i < 5; i++) {
+          let term = ys[i];
+          for (let j = 0; j < 5; j++) {
+            if (i !== j) term *= (x - xs[j]) / (xs[i] - xs[j]);
+          }
+          sum += term;
+        }
+        return sum;
+      };
+    }
+
+    function computeGridNormals(grid, rows, cols) {
+      const nrm = new Float32Array(rows * cols * 3);
+      for (let r = 0; r < rows; r++) {
+        const r0 = Math.max(0, r - 1), r1 = Math.min(rows - 1, r + 1);
+        for (let c = 0; c < cols; c++) {
+          const c0 = Math.max(0, c - 1), c1 = Math.min(cols - 1, c + 1);
+          const iA = (r0 * cols + c) * 3, iB = (r1 * cols + c) * 3;
+          const iC = (r * cols + c0) * 3, iD = (r * cols + c1) * 3;
+          const drx = grid[iB] - grid[iA], dry = grid[iB + 1] - grid[iA + 1], drz = grid[iB + 2] - grid[iA + 2];
+          const dcx = grid[iD] - grid[iC], dcy = grid[iD + 1] - grid[iC + 1], dcz = grid[iD + 2] - grid[iC + 2];
+          const n = normalize3(
+            dry * dcz - drz * dcy,
+            drz * dcx - drx * dcz,
+            drx * dcy - dry * dcx
+          );
+          const idx = (r * cols + c) * 3;
+          nrm[idx] = n[0]; nrm[idx + 1] = n[1]; nrm[idx + 2] = n[2];
+        }
+      }
+      return nrm;
+    }
+
+    function boxBlur2D(src, dst, tmp, rows, cols, radius) {
+      if (radius <= 0) {
+        dst.set(src);
+        return;
+      }
+      const span = 2 * radius + 1;
+      // Horizontal
+      for (let r = 0; r < rows; r++) {
+        const base = r * cols;
+        let sum = src[base] * (radius + 1);
+        for (let k = 1; k <= radius; k++) {
+          sum += src[base + Math.min(cols - 1, k)];
+        }
+        tmp[base] = sum / span;
+        for (let c = 1; c < cols; c++) {
+          const add = src[base + Math.min(cols - 1, c + radius)];
+          const sub = src[base + Math.max(0, c - radius - 1)];
+          sum += add - sub;
+          tmp[base + c] = sum / span;
+        }
+      }
+      // Vertical
+      const ry = Math.max(1, radius);
+      const spany = 2 * ry + 1;
+      for (let c = 0; c < cols; c++) {
+        let sum = tmp[c] * (ry + 1);
+        for (let k = 1; k <= ry; k++) {
+          sum += tmp[Math.min(rows - 1, k) * cols + c];
+        }
+        dst[c] = sum / spany;
+        for (let r = 1; r < rows; r++) {
+          const add = tmp[Math.min(rows - 1, r + ry) * cols + c];
+          const sub = tmp[Math.max(0, r - ry - 1) * cols + c];
+          sum += add - sub;
+          dst[r * cols + c] = sum / spany;
+        }
+      }
+    }
+
+    // =========================================================================
+    // Bouquet builder (flat typed arrays)
+    // =========================================================================
+    class Bouquet {
+      constructor(spacing) {
+        this.spacing = spacing;
+        this.rng = new SeededRNG(SEED);
+        this.grain = new SeededRNG(SEED + 2);
+
+        this.kinds = [];
+        this.delays = [];
+        this.headings = [];
+
+        // Dynamic chunk lists converted to flat typed arrays at end
+        this.cOff = []; this.cLoc = []; this.cOpen = [];
+        this.cNrm = []; this.cNrmO = []; this.cCol = [];
+        this.cMat = []; this.cItem = []; this.cArr = [];
+
+        this._paper();
+        this._ribbon();
+        for (let k = 0; k < TULIPS.length; k++) {
+          const [x, z] = TULIPS[k];
+          this._tulip(k, [x, domeHeight(x, z), z]);
+        }
+        for (let k = 0; k < LEAF_COUNT; k++) this._leaf(k);
+        for (let k = 0; k < SPRAY_COUNT; k++) this._spray(k);
+
+        let total = 0;
+        for (let i = 0; i < this.cMat.length; i++) total += this.cMat[i].length;
+        this.count = total;
+
+        this.offset = new Float32Array(total * 3);
+        this.local = new Float32Array(total * 3);
+        this.opening = new Float32Array(total * 3);
+        this.nrm = new Float32Array(total * 3);
+        this.nrmOpen = new Float32Array(total * 3);
+        this.color = new Float32Array(total * 3);
+        this.material = new Int8Array(total);
+        this.item = new Int32Array(total);
+        this.arrive = new Float32Array(total);
+        this.bend = new Float32Array(total);
+
+        let p = 0;
+        for (let i = 0; i < this.cMat.length; i++) {
+          const n = this.cMat[i].length;
+          this.offset.set(this.cOff[i], p * 3);
+          this.local.set(this.cLoc[i], p * 3);
+          this.opening.set(this.cOpen[i], p * 3);
+          this.nrm.set(this.cNrm[i], p * 3);
+          this.nrmOpen.set(this.cNrmO[i], p * 3);
+          this.color.set(this.cCol[i], p * 3);
+          this.material.set(this.cMat[i], p);
+          this.item.set(this.cItem[i], p);
+          this.arrive.set(this.cArr[i], p);
+          p += n;
+        }
+
+        // Release temporary chunk arrays
+        this.cOff = this.cLoc = this.cOpen = this.cNrm = this.cNrmO = this.cCol = this.cMat = this.cItem = this.cArr = null;
+
+        const m = this.kinds.length;
+        this.itemCount = m;
+        this.kind = new Int8Array(this.kinds);
+        this.delay = new Float32Array(this.delays);
+        this.heading = new Float32Array(m * 3);
+        this.phase = new Float32Array(m);
+        for (let i = 0; i < m; i++) {
+          this.heading[i * 3] = this.headings[i][0];
+          this.heading[i * 3 + 1] = this.headings[i][1];
+          this.heading[i * 3 + 2] = this.headings[i][2];
+          this.phase[i] = this.rng.uniform(0, TAU);
+        }
+
+        for (let i = 0; i < total; i++) {
+          const mat = this.material[i];
+          if (mat === TULIP_M || mat === STEM_M || mat === LEAF_M || mat === BLOSSOM_M) {
+            const v = clamp(this.offset[i * 3 + 1] / 4.0, 0, 1.3);
+            this.bend[i] = v * v;
+          }
+        }
+
+        // Per-frame item state buffers
+        this.stGrow = new Float32Array(m);
+        this.stBloom = new Float32Array(m);
+        this.stSway = new Float32Array(m * 3);
+        this.stEntry = new Float32Array(m * 3);
+      }
+
+      _item(kind, delay = 0.0, end = [0, 1, 0]) {
+        this.headings.push(normalize3(end[0], end[1], end[2]));
+        this.kinds.push(kind);
+        this.delays.push(delay);
+      }
+
+      _push(off, loc, opn, nrm, nrmO, col, mat, arr) {
+        const n = mat.length;
+        if (n === 0) return;
+        this.cOff.push(off); this.cLoc.push(loc); this.cOpen.push(opn);
+        this.cNrm.push(nrm); this.cNrmO.push(nrmO); this.cCol.push(col);
+        this.cMat.push(mat);
+        const it = new Int32Array(n);
+        it.fill(this.kinds.length - 1);
+        this.cItem.push(it);
+        this.cArr.push(arr);
+      }
+
+      _tube(path, radii, colorFn, material, isLocal = false, baseOffset = [0, 0, 0]) {
+        const len = pathLength(path);
+        const n = Math.max(3, Math.floor(len / this.spacing));
+        const center = resample(path, n);
+        let rMax = 0;
+        const rArr = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const t = n === 1 ? 0 : i / (n - 1);
+          let r;
+          if (radii.length === 1) r = radii[0];
+          else {
+            const f = t * (radii.length - 1);
+            const lo = Math.floor(f), hi = Math.min(radii.length - 1, lo + 1);
+            r = lerp(radii[lo], radii[hi], f - lo);
+          }
+          rArr[i] = r;
+          if (r > rMax) rMax = r;
+        }
+        const m = Math.max(6, Math.floor((TAU * rMax) / this.spacing));
+        const total = n * m;
+        const off = new Float32Array(total * 3);
+        const loc = new Float32Array(total * 3);
+        const opn = new Float32Array(total * 3);
+        const nrm = new Float32Array(total * 3);
+        const col = new Float32Array(total * 3);
+        const mat = new Int8Array(total);
+        const arr = new Float32Array(total);
+        mat.fill(material);
+
+        for (let i = 0; i < n; i++) {
+          const p0 = center[Math.max(0, i - 1)];
+          const p1 = center[Math.min(n - 1, i + 1)];
+          const tang = normalize3(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]);
+          const side = normalize3(...cross3(tang[0], tang[1], tang[2], 0.31, 0.22, 0.92));
+          const up = cross3(side[0], side[1], side[2], tang[0], tang[1], tang[2]);
+          const t = n === 1 ? 0 : i / (n - 1);
+          const c = colorFn(t);
+          const r = rArr[i];
+          for (let j = 0; j < m; j++) {
+            const a = (TAU * j) / m;
+            const ca = Math.cos(a), sa = Math.sin(a);
+            const nx = side[0] * ca + up[0] * sa;
+            const ny = side[1] * ca + up[1] * sa;
+            const nz = side[2] * ca + up[2] * sa;
+            const idx = (i * m + j) * 3;
+            const px = center[i][0] + nx * r;
+            const py = center[i][1] + ny * r;
+            const pz = center[i][2] + nz * r;
+            if (isLocal) {
+              off[idx] = baseOffset[0]; off[idx + 1] = baseOffset[1]; off[idx + 2] = baseOffset[2];
+              loc[idx] = px; loc[idx + 1] = py; loc[idx + 2] = pz;
+            } else {
+              off[idx] = px; off[idx + 1] = py; off[idx + 2] = pz;
+            }
+            nrm[idx] = nx; nrm[idx + 1] = ny; nrm[idx + 2] = nz;
+            col[idx] = c[0]; col[idx + 1] = c[1]; col[idx + 2] = c[2];
+          }
+        }
+        this._push(off, loc, opn, nrm, nrm, col, mat, arr);
+        return path;
+      }
+
+      _paper() {
+        this._item(PAPER_M);
+        const layers = [[5, 0.5], [7, 0.1]];
+        for (let layer = 0; layer < 2; layer++) {
+          const [corners, turn] = layers[layer];
+          const cols = Math.max(24, Math.floor((TAU * 2.6) / this.spacing));
+          const rows = Math.max(20, Math.floor(5.8 / this.spacing));
+          const grid = new Float32Array(rows * cols * 3);
+          const colAll = new Float32Array(rows * cols * 3);
+          const arrAll = new Float32Array(rows * cols);
+          const keep = new Uint8Array(rows * cols);
+          let kept = 0;
+
+          for (let r = 0; r < rows; r++) {
+            const s = rows === 1 ? 0 : r / (rows - 1);
+            for (let c = 0; c < cols; c++) {
+              const a = -Math.PI + (TAU * c) / cols;
+              const side = Math.abs(a) / Math.PI;
+              const rawMod = ((a / TAU) * corners + turn) % 1.0;
+              const wedge = Math.abs((rawMod < 0 ? rawMod + 1.0 : rawMod) * 2 - 1);
+              const limit = 0.35 + 0.50 * smoothstep(0.0, 0.55, side) + 0.10 * smoothstep(0.5, 1.0, side);
+              const q = s * (limit + 0.12 * wedge * smoothstep(0.05, 0.3, side) - 0.05 * layer);
+              const fold = Math.sin(a * 9 + 1.4 * layer) + 0.5 * Math.sin(a * 16 + 2.0);
+              const lip = smoothstep(0.80, 1.0, s) * (1.0 - smoothstep(0.35, 0.75, side));
+              let rad = 0.30 + 2.35 * Math.pow(Math.max(q, 0), 0.80) + 0.10 * layer * smoothstep(0.1, 0.5, q) + 0.14 * lip;
+              rad += 0.055 * fold * smoothstep(0.0, 0.2, q) * (1 - 0.6 * q);
+              const y = 5.0 * q - 0.16 * lip * lip;
+              const idx = r * cols + c;
+              grid[idx * 3] = rad * Math.sin(a);
+              grid[idx * 3 + 1] = y;
+              grid[idx * 3 + 2] = rad * Math.cos(a);
+
+              const tone = clamp(0.66 + 0.16 * fold * (1 - 0.6 * q) + 0.10 * s - 0.35 * Math.exp(-Math.pow(q / 0.07, 2)), 0, 1);
+              let rgb = mixRGB(PAPER_DARK, PAPER_LIGHT, tone);
+              const rim = 0.8 * smoothstep(0.975, 0.99, s);
+              rgb = mixRGB(rgb, PAPER_RIM, rim);
+              colAll[idx * 3] = rgb[0]; colAll[idx * 3 + 1] = rgb[1]; colAll[idx * 3 + 2] = rgb[2];
+              arrAll[idx] = 0.15 + 0.85 * q;
+
+              const hidden = layer === 1 && side > 0.62 && s < 0.80;
+              if (!hidden) { keep[idx] = 1; kept++; }
+            }
+          }
+          const nrmAll = computeGridNormals(grid, rows, cols);
+          const off = new Float32Array(kept * 3);
+          const loc = new Float32Array(kept * 3);
+          const opn = new Float32Array(kept * 3);
+          const nrm = new Float32Array(kept * 3);
+          const col = new Float32Array(kept * 3);
+          const mat = new Int8Array(kept);
+          const arr = new Float32Array(kept);
+          mat.fill(PAPER_M);
+          let w = 0;
+          for (let i = 0; i < rows * cols; i++) {
+            if (!keep[i]) continue;
+            off[w * 3] = grid[i * 3]; off[w * 3 + 1] = grid[i * 3 + 1]; off[w * 3 + 2] = grid[i * 3 + 2];
+            nrm[w * 3] = nrmAll[i * 3]; nrm[w * 3 + 1] = nrmAll[i * 3 + 1]; nrm[w * 3 + 2] = nrmAll[i * 3 + 2];
+            col[w * 3] = colAll[i * 3]; col[w * 3 + 1] = colAll[i * 3 + 1]; col[w * 3 + 2] = colAll[i * 3 + 2];
+            arr[w] = arrAll[i];
+            w++;
+          }
+          this._push(off, loc, opn, nrm, nrm, col, mat, arr);
+        }
+
+        // Lower skirt wrap cone
+        const cols = Math.max(16, Math.floor((TAU * 1.4) / this.spacing));
+        const rows = Math.max(12, Math.floor(2.5 / this.spacing));
+        const grid = new Float32Array(rows * cols * 3);
+        const colAll = new Float32Array(rows * cols * 3);
+        const arrAll = new Float32Array(rows * cols);
+        const keep = new Uint8Array(rows * cols);
+        let kept = 0;
+        for (let r = 0; r < rows; r++) {
+          const s = rows === 1 ? 0 : r / (rows - 1);
+          for (let c = 0; c < cols; c++) {
+            const a = (TAU * c) / cols;
+            const fold = Math.sin(a * 7) + 0.5 * Math.sin(a * 12 + 1.0);
+            const rad = (0.30 + 0.72 * Math.sin((Math.PI / 2) * Math.pow(s, 0.8))) * (1 + 0.10 * fold * (1 - 0.4 * s));
+            const idx = r * cols + c;
+            grid[idx * 3] = rad * Math.sin(a);
+            grid[idx * 3 + 1] = -1.75 * s + 0.05 * fold * s;
+            grid[idx * 3 + 2] = rad * Math.cos(a);
+            const tone = clamp(0.55 + 0.26 * fold + 0.15 * s, 0, 1);
+            const rgb = mixRGB(PAPER_DARK, PAPER_LIGHT, tone);
+            colAll[idx * 3] = rgb[0]; colAll[idx * 3 + 1] = rgb[1]; colAll[idx * 3 + 2] = rgb[2];
+            arrAll[idx] = 0.45 * s;
+            if (Math.cos(a) > -0.55) { keep[idx] = 1; kept++; }
+          }
+        }
+        const nrmAll = computeGridNormals(grid, rows, cols);
+        const off = new Float32Array(kept * 3);
+        const loc = new Float32Array(kept * 3);
+        const opn = new Float32Array(kept * 3);
+        const nrm = new Float32Array(kept * 3);
+        const col = new Float32Array(kept * 3);
+        const mat = new Int8Array(kept);
+        const arr = new Float32Array(kept);
+        mat.fill(PAPER_M);
+        let w = 0;
+        for (let i = 0; i < rows * cols; i++) {
+          if (!keep[i]) continue;
+          off[w * 3] = grid[i * 3]; off[w * 3 + 1] = grid[i * 3 + 1]; off[w * 3 + 2] = grid[i * 3 + 2];
+          nrm[w * 3] = nrmAll[i * 3]; nrm[w * 3 + 1] = nrmAll[i * 3 + 1]; nrm[w * 3 + 2] = nrmAll[i * 3 + 2];
+          col[w * 3] = colAll[i * 3]; col[w * 3 + 1] = colAll[i * 3 + 1]; col[w * 3 + 2] = colAll[i * 3 + 2];
+          arr[w] = arrAll[i];
+          w++;
+        }
+        this._push(off, loc, opn, nrm, nrm, col, mat, arr);
+      }
+
+      _ribbon() {
+        this._item(RIBBON_M);
+        // Waist band
+        const cols = Math.max(12, Math.floor((TAU * 0.5) / this.spacing));
+        const rows = Math.max(6, Math.floor(0.30 / this.spacing));
+        const totalB = rows * cols;
+        const band = new Float32Array(totalB * 3);
+        const colB = new Float32Array(totalB * 3);
+        const arrB = new Float32Array(totalB);
+        for (let r = 0; r < rows; r++) {
+          const h = -1 + (2 * r) / (rows - 1);
+          const tone = clamp(0.6 + 0.3 * Math.cos(h * 7), 0, 1);
+          const rgb = mixRGB(RIBBON_DARK, RIBBON_LIGHT, tone);
+          for (let c = 0; c < cols; c++) {
+            const a = (TAU * c) / cols;
+            const idx = r * cols + c;
+            band[idx * 3] = 0.40 * Math.sin(a);
+            band[idx * 3 + 1] = 0.13 * h;
+            band[idx * 3 + 2] = 0.40 * Math.cos(a);
+            colB[idx * 3] = rgb[0]; colB[idx * 3 + 1] = rgb[1]; colB[idx * 3 + 2] = rgb[2];
+            let m = ((a - Math.PI) % TAU);
+            if (m < 0) m += TAU;
+            arrB[idx] = 0.30 * Math.abs(m / Math.PI - 1.0);
+          }
+        }
+        const nrmB = computeGridNormals(band, rows, cols);
+        const matB = new Int8Array(totalB); matB.fill(RIBBON_M);
+        this._push(new Float32Array(totalB * 3), band, new Float32Array(totalB * 3), nrmB, nrmB, colB, matB, arrB);
+
+        const front = [0.0, 0.02, 0.46];
+        for (const sign of [-1, 1]) {
+          const loop = bezier([[0, 0, 0], [sign * 1.25, 0.95, 0.20], [sign * 1.75, -0.70, 0.34], [0, 0, 0.10]], 80);
+          const tail = bezier([[0, 0, 0.05], [sign * 0.35, -0.50, 0.42], [sign * 0.50, -1.15, 0.75], [sign * 1.05, -2.05, 0.80]], 60);
+          for (const [path, width] of [[loop, 0.14], [tail, 0.15]]) {
+            const n = Math.max(8, Math.floor((pathLength(path) / this.spacing) * 1.2));
+            const center = resample(path, n);
+            const m = Math.max(7, Math.floor(((2 * width) / this.spacing) * 1.2));
+            const tot = n * m;
+            const grid = new Float32Array(tot * 3);
+            const col = new Float32Array(tot * 3);
+            const arr = new Float32Array(tot);
+            for (let i = 0; i < n; i++) {
+              const t = n === 1 ? 0 : i / (n - 1);
+              const p0 = center[Math.max(0, i - 1)], p1 = center[Math.min(n - 1, i + 1)];
+              const flat = normalize3(...cross3(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2], 0, 0, 1));
+              const across = normalize3(0.8 * flat[0], 0.8 * flat[1], 0.8 * flat[2] + 0.5);
+              const w = width * (0.35 + 0.65 * smoothstep(0, 0.2, t));
+              for (let j = 0; j < m; j++) {
+                const v = -1 + (2 * j) / (m - 1);
+                const idx = i * m + j;
+                grid[idx * 3] = front[0] + center[i][0] + across[0] * w * v;
+                grid[idx * 3 + 1] = front[1] + center[i][1] + across[1] * w * v;
+                grid[idx * 3 + 2] = front[2] + center[i][2] + across[2] * w * v;
+                const tone = clamp(0.55 + 0.35 * Math.sin(9 * t + sign) + 0.25 * Math.pow(Math.abs(v), 4), 0, 1);
+                const rgb = mixRGB(RIBBON_DARK, RIBBON_LIGHT, tone);
+                col[idx * 3] = rgb[0]; col[idx * 3 + 1] = rgb[1]; col[idx * 3 + 2] = rgb[2];
+                arr[idx] = 0.32 + 0.68 * t;
+              }
+            }
+            const nrm = computeGridNormals(grid, n, m);
+            const mat = new Int8Array(tot); mat.fill(RIBBON_M);
+            this._push(new Float32Array(tot * 3), grid, new Float32Array(tot * 3), nrm, nrm, col, mat, arr);
+          }
+        }
+
+        // Center knot ball
+        const bn = 600;
+        const bLoc = new Float32Array(bn * 3);
+        const bNrm = new Float32Array(bn * 3);
+        const bCol = new Float32Array(bn * 3);
+        const bMat = new Int8Array(bn); bMat.fill(RIBBON_M);
+        const bArr = new Float32Array(bn); bArr.fill(0.28);
+        for (let i = 0; i < bn; i++) {
+          const d = normalize3(this.grain.normal(), this.grain.normal(), this.grain.normal());
+          bNrm[i * 3] = d[0]; bNrm[i * 3 + 1] = d[1]; bNrm[i * 3 + 2] = d[2];
+          bLoc[i * 3] = front[0] + d[0] * 0.15;
+          bLoc[i * 3 + 1] = front[1] + d[1] * 0.14;
+          bLoc[i * 3 + 2] = front[2] + 0.08 + d[2] * 0.10;
+          bCol[i * 3] = RIBBON_LIGHT[0]; bCol[i * 3 + 1] = RIBBON_LIGHT[1]; bCol[i * 3 + 2] = RIBBON_LIGHT[2];
+        }
+        this._push(new Float32Array(bn * 3), bLoc, new Float32Array(bn * 3), bNrm, bNrm, bCol, bMat, bArr);
+      }
+
+      _stem(end, radius, color) {
+        const e = [end[0] - KNOT[0], end[1] - KNOT[1], end[2] - KNOT[2]];
+        const path = bezier([
+          [0, 0, 0],
+          [e[0] * 0.15, e[1] * 0.35, e[2] * 0.15],
+          [e[0] * 0.75, e[1] * 0.68, e[2] * 0.75],
+          e
+        ], 40);
+        this._tube(path, [radius], () => color, STEM_M, false);
+        return path;
+      }
+
+      _tulip(k, base) {
+        const end = [base[0] - KNOT[0], base[1] - KNOT[1], base[2] - KNOT[2]];
+        this._item(TULIP_M, k / (TULIPS.length - 1), end);
+        const rng = this.rng;
+        const size = rng.uniform(0.88, 1.10);
+        const deep = rng.uniform(0.0, 0.55);
+        const loose = rng.uniform(0.35, 1.0);
+        const path = this._stem(base, 0.055, STEM_COLOR);
+        const tip = path[path.length - 1];
+        const prev = path[path.length - 6];
+        const dTip = normalize3(tip[0] - prev[0], tip[1] - prev[1], tip[2] - prev[2]);
+        const axis = normalize3(
+          dTip[0] + rng.uniform(-0.20, 0.20),
+          dTip[1] + rng.uniform(-0.20, 0.20),
+          dTip[2] + rng.uniform(-0.20, 0.20) + 0.12
+        );
+        const frame = flowerFrame(axis, rng.uniform(0, TAU));
+        const closedVals = [0.04, 0.25, 0.35, 0.27, 0.08];
+        const openedVals = closedVals.map((v, i) => v + loose * ([0.04, 0.29, 0.43, 0.41, 0.35][i] - v));
+        const evalClosed = polyFit4(closedVals);
+        const evalOpened = polyFit4(openedVals);
+
+        const rows = Math.max(10, Math.floor((1.25 * TULIP_HEIGHT) / this.spacing));
+        const cols = Math.max(8, Math.floor(1.15 / this.spacing));
+        const tot = rows * cols;
+        const rad62 = (62 * Math.PI) / 180;
+
+        for (let petal = 0; petal < 6; petal++) {
+          const outer = petal % 2 === 0;
+          const turn = rng.uniform(-0.10, 0.10);
+          const tall = rng.uniform(0.93, 1.06);
+          const lean = rng.uniform(-0.03, 0.05);
+          const wave = rng.uniform(0, TAU);
+          const dewDrops = [];
+          if (outer) {
+            for (let d = 0; d < DEW_PER_PETAL; d++) {
+              dewDrops.push([rng.uniform(0.25, 0.85), rng.uniform(-0.7, 0.7), rng.uniform(0.026, 0.040)]);
+            }
+          }
+
+          const g0 = new Float32Array(tot * 3);
+          const g1 = new Float32Array(tot * 3);
+          const col = new Float32Array(tot * 3);
+          const off = new Float32Array(tot * 3);
+          const mat = new Int8Array(tot); mat.fill(TULIP_M);
+          const arr = new Float32Array(tot);
+
+          for (let r = 0; r < rows; r++) {
+            const s = rows === 1 ? 0 : r / (rows - 1);
+            const outline = Math.pow(Math.sin(Math.PI * (0.15 + 0.62 * s)), 0.65) * Math.pow(Math.max(1 - Math.pow(s, 6), 0), 0.55);
+            const pC = evalClosed(s) * TULIP_WIDTH;
+            const pO = evalOpened(s) * TULIP_WIDTH;
+            for (let c = 0; c < cols; c++) {
+              const u = cols === 1 ? 0 : -1 + (2 * c) / (cols - 1);
+              const angle = (TAU * petal) / 6 + turn + rad62 * outline * u;
+              const ca = Math.cos(angle), sa = Math.sin(angle);
+              const mul = (outer ? 1.07 : 0.90) + 0.060 * u - 0.07 * u * u;
+              const rib = 0.020 * Math.exp(-Math.pow(u / 0.10, 2)) * Math.sin(Math.PI * s) + 0.010 * Math.cos(u * 11) * Math.sin(Math.PI * s);
+
+              const rC = pC * mul + rib;
+              const hC = TULIP_HEIGHT * tall * s * (outer ? 1.0 : 1.04);
+              const vC = applyFrame(rC * ca * size, hC * size, rC * sa * size, frame);
+
+              const rO = pO * mul + lean * loose * s * s + rib + (0.012 * Math.sin(5 * u + wave) * Math.abs(u) + 0.05 * loose * (1 - u * u)) * Math.pow(s, 5);
+              const hO = TULIP_HEIGHT * tall * s * (outer ? 1.0 : 1.04) - 0.035 * loose * Math.pow(s, 6);
+              const vO = applyFrame(rO * ca * size, hO * size, rO * sa * size, frame);
+
+              const idx = r * cols + c;
+              g0[idx * 3] = vC[0]; g0[idx * 3 + 1] = vC[1]; g0[idx * 3 + 2] = vC[2];
+              g1[idx * 3] = vO[0]; g1[idx * 3 + 1] = vO[1]; g1[idx * 3 + 2] = vO[2];
+              off[idx * 3] = tip[0]; off[idx * 3 + 1] = tip[1]; off[idx * 3 + 2] = tip[2];
+
+              const border = 0.70 + 0.07 * Math.sin(17 * s + wave) + 0.05 * Math.sin(31 * s + 2 * wave * Math.sign(u)) - 0.30 * smoothstep(0.55, 1.0, s);
+              const flame = smoothstep(border + 0.20, border - 0.22, Math.abs(u));
+              let rgb = mixRGB(PETAL_PALE, PETAL_PINK, flame * (0.55 + 0.45 * smoothstep(1.0, 0.6, s)));
+              const heart = Math.exp(-Math.pow(u / (0.48 - 0.22 * s), 2)) * smoothstep(0.98, 0.40, s);
+              rgb = mixRGB(rgb, PETAL_DEEP, clamp(0.72 * heart + deep * 0.45 * flame, 0, 1));
+              const vein = Math.pow(0.5 + 0.5 * Math.cos(u * 14 * (1 - 0.2 * s) + 0.5 * Math.sin(5 * s + wave)), 3);
+              rgb = mixRGB(rgb, PETAL_DEEP, 0.30 * vein * flame);
+              rgb = mixRGB(rgb, PETAL_PALE, 0.35 * Math.exp(-Math.pow(u / 0.07, 2)) * smoothstep(0.95, 0.5, s) * smoothstep(0.1, 0.3, s));
+              rgb = mixRGB(rgb, PETAL_BASE, 0.85 * smoothstep(0.22, 0.02, s));
+              if (!outer) {
+                const shade = 0.92 - 0.34 * smoothstep(0.35, 0.95, Math.abs(u)) * smoothstep(0.98, 0.70, s);
+                rgb = [rgb[0] * shade, rgb[1] * shade, rgb[2] * shade];
+              }
+              for (let d = 0; d < dewDrops.length; d++) {
+                const [ds0, du0, drop] = dewDrops[d];
+                const ds = (s - ds0) * TULIP_HEIGHT;
+                const du = (u - du0) * 0.42;
+                const sh = 1.0 - 0.30 * Math.exp(-(Math.pow(ds + 0.9 * drop, 2) + du * du) / (drop * drop));
+                rgb = [rgb[0] * sh, rgb[1] * sh, rgb[2] * sh];
+                rgb = mixRGB(rgb, [255, 255, 255], 0.92 * Math.exp(-(ds * ds + du * du) / Math.pow(0.75 * drop, 2)));
+              }
+              col[idx * 3] = rgb[0]; col[idx * 3 + 1] = rgb[1]; col[idx * 3 + 2] = rgb[2];
+            }
+          }
+          const n0 = computeGridNormals(g0, rows, cols);
+          const n1 = computeGridNormals(g1, rows, cols);
+          const opn = new Float32Array(tot * 3);
+          for (let i = 0; i < tot * 3; i++) opn[i] = g1[i] - g0[i];
+          this._push(off, g0, opn, n0, n1, col, mat, arr);
+        }
+
+        // 6 stamens + 1 pistil
+        for (let j = 0; j < 7; j++) {
+          const isPistil = j === 6;
+          const rOut = isPistil ? 0.0 : 0.13;
+          const ox = Math.cos((TAU * j) / 6) * rOut;
+          const oz = Math.sin((TAU * j) / 6) * rOut;
+          const tall = isPistil ? 0.46 : 0.50;
+          const line = [
+            applyFrame(ox * 0.4 * size, 0, oz * 0.4 * size, frame),
+            applyFrame(ox * size, tall * 0.5 * size, oz * size, frame),
+            applyFrame(ox * 1.15 * size, tall * size, oz * 1.15 * size, frame)
+          ];
+          this._tube(
+            line,
+            isPistil ? [0.05, 0.05, 0.07] : [0.014, 0.018, 0.036],
+            (t) => isPistil ? PISTIL_COLOR : (t > 0.45 ? ANTHER_COLOR : PISTIL_COLOR),
+            STEM_M,
+            true,
+            tip
+          );
+        }
+      }
+
+      _leaf(k) {
+        const rng = this.rng;
+        const azimuth = TAU * k * 0.618;
+        const reach = rng.uniform(0.7, 1.75);
+        const x = reach * Math.sin(azimuth);
+        const z = reach * Math.cos(azimuth) * 0.8;
+        const end = [x - KNOT[0], domeHeight(x, z) - rng.uniform(0.0, 0.55) - KNOT[1], z - KNOT[2]];
+        this._item(LEAF_M, k / LEAF_COUNT, end);
+        const rows = Math.max(12, Math.floor(5.0 / this.spacing));
+        const cols = Math.max(5, Math.floor(0.55 / this.spacing));
+        const path = resample(bezier([
+          [0, 0, 0],
+          [end[0] * 0.2, end[1] * 0.35, end[2] * 0.2],
+          [end[0] * 0.6, end[1] * 0.75, end[2] * 0.6],
+          end
+        ], 60), rows);
+        const out = normalize3(x + 1e-6, 0, z + 1e-6);
+        const cr = cross3(0, 1, 0, out[0], out[1], out[2]);
+        const rndOut = rng.uniform(-0.5, 0.5);
+        const side = normalize3(cr[0] + rndOut * out[0], cr[1] + rndOut * out[1], cr[2] + rndOut * out[2]);
+        const wMax = rng.uniform(0.17, 0.25);
+
+        const tot = rows * cols;
+        const grid = new Float32Array(tot * 3);
+        const col = new Float32Array(tot * 3);
+        for (let r = 0; r < rows; r++) {
+          const t = rows === 1 ? 0 : r / (rows - 1);
+          const width = wMax * Math.pow(Math.sin(Math.PI * Math.pow(t, 1.5)), 0.8);
+          for (let c = 0; c < cols; c++) {
+            const v = cols === 1 ? 0 : -1 + (2 * c) / (cols - 1);
+            const idx = r * cols + c;
+            grid[idx * 3] = path[r][0] + side[0] * width * v + out[0] * (0.10 * v * v);
+            grid[idx * 3 + 1] = path[r][1] + side[1] * width * v + out[1] * (0.10 * v * v);
+            grid[idx * 3 + 2] = path[r][2] + side[2] * width * v + out[2] * (0.10 * v * v);
+            const tone = clamp(0.20 + 0.60 * t - 0.30 * Math.exp(-Math.pow(v / 0.16, 2)) + 0.12 * Math.cos(v * 16), 0, 1);
+            const rgb = mixRGB(LEAF_DARK, LEAF_LIGHT, tone);
+            col[idx * 3] = rgb[0]; col[idx * 3 + 1] = rgb[1]; col[idx * 3 + 2] = rgb[2];
+          }
+        }
+        const nrm = computeGridNormals(grid, rows, cols);
+        const mat = new Int8Array(tot); mat.fill(LEAF_M);
+        this._push(grid, new Float32Array(tot * 3), new Float32Array(tot * 3), nrm, nrm, col, mat, new Float32Array(tot));
+      }
+
+      _spray(k) {
+        const rng = this.rng;
+        const azimuth = TAU * k * 0.618;
+        const reach = 1.85 * Math.sqrt((k + 0.5) / SPRAY_COUNT);
+        let x = reach * Math.sin(azimuth);
+        const z = reach * Math.cos(azimuth) * (Math.cos(azimuth) > 0 ? 0.55 : 0.85);
+        if (z > 0) x *= 0.82;
+        const lift = z < -0.3 ? 0.75 + 0.35 * rng.random() : 0.30 * rng.random() + 0.42;
+        const end = [x, domeHeight(x, z) + lift, z];
+        this._item(BLOSSOM_M, k / SPRAY_COUNT, [end[0] - KNOT[0], end[1] - KNOT[1], end[2] - KNOT[2]]);
+        const path = this._stem(end, 0.014, TWIG_COLOR);
+        const baseColor = BLOSSOM_COLORS[rng.integers(BLOSSOM_COLORS.length)];
+        const ballN = Math.max(22, Math.floor(0.085 / (this.spacing * this.spacing)));
+        const twigN = Math.max(4, Math.floor(0.5 / this.spacing));
+
+        const ballPts = new Float32Array(ballN * 3);
+        for (let i = 0; i < ballN; i++) {
+          const d = normalize3(this.grain.normal(), this.grain.normal(), this.grain.normal());
+          ballPts[i * 3] = d[0]; ballPts[i * 3 + 1] = d[1]; ballPts[i * 3 + 2] = d[2];
+        }
+
+        for (let j = 0; j < BLOSSOMS_PER_SPRAY; j++) {
+          const root = path[Math.floor(path.length * rng.uniform(0.80, 0.99))];
+          const dir = normalize3(rng.normal(), rng.normal() + 0.9, rng.normal());
+          const dist = rng.uniform(0.16, 0.44);
+          const tip = [root[0] + dir[0] * dist, root[1] + dir[1] * dist, root[2] + dir[2] * dist];
+
+          const tOff = new Float32Array(twigN * 3);
+          const tNrm = new Float32Array(twigN * 3);
+          const tCol = new Float32Array(twigN * 3);
+          const tMat = new Int8Array(twigN); tMat.fill(STEM_M);
+          for (let i = 0; i < twigN; i++) {
+            const f = i / (twigN - 1);
+            tOff[i * 3] = lerp(root[0], tip[0], f);
+            tOff[i * 3 + 1] = lerp(root[1], tip[1], f);
+            tOff[i * 3 + 2] = lerp(root[2], tip[2], f);
+            tNrm[i * 3] = 0.0; tNrm[i * 3 + 1] = 0.5; tNrm[i * 3 + 2] = 0.8;
+            tCol[i * 3] = TWIG_COLOR[0] * 0.9; tCol[i * 3 + 1] = TWIG_COLOR[1] * 0.9; tCol[i * 3 + 2] = TWIG_COLOR[2] * 0.9;
+          }
+          this._push(tOff, new Float32Array(twigN * 3), new Float32Array(twigN * 3), tNrm, tNrm, tCol, tMat, new Float32Array(twigN));
+
+          const bOff = new Float32Array(ballN * 3);
+          const bLoc = new Float32Array(ballN * 3);
+          const bCol = new Float32Array(ballN * 3);
+          const bMat = new Int8Array(ballN); bMat.fill(BLOSSOM_M);
+          const r = rng.uniform(0.032, 0.054);
+          const shade = rng.uniform(0.85, 1.05);
+          for (let i = 0; i < ballN; i++) {
+            bOff[i * 3] = tip[0]; bOff[i * 3 + 1] = tip[1]; bOff[i * 3 + 2] = tip[2];
+            bLoc[i * 3] = ballPts[i * 3] * r; bLoc[i * 3 + 1] = ballPts[i * 3 + 1] * r; bLoc[i * 3 + 2] = ballPts[i * 3 + 2] * r;
+            bCol[i * 3] = baseColor[0] * shade; bCol[i * 3 + 1] = baseColor[1] * shade; bCol[i * 3 + 2] = baseColor[2] * shade;
+          }
+          this._push(bOff, bLoc, new Float32Array(ballN * 3), ballPts, ballPts, bCol, bMat, new Float32Array(ballN));
+        }
+      }
+
+      updateState(t, phase) {
+        const spans = {
+          [PAPER_M]: PAPER_TIMES,
+          [RIBBON_M]: RIBBON_TIMES,
+          [TULIP_M]: TULIP_TIMES,
+          [LEAF_M]: TULIP_TIMES,
+          [BLOSSOM_M]: SPRAY_TIMES
+        };
+        let tulipSum = 0, tulipCnt = 0;
+        for (let i = 0; i < this.itemCount; i++) {
+          const k = this.kind[i];
+          const [b0, e0] = spans[k];
+          const plant = k === TULIP_M || k === LEAF_M || k === BLOSSOM_M;
+          const length = (plant ? ENTRY_FLIGHT : 1.0) * (e0 - b0);
+          const begin = b0 + this.delay[i] * (e0 - b0 - length);
+          const growRaw = clamp((t - begin) / length, 0, 1);
+          const glide = plant ? Math.pow(1.0 - growRaw, 2.4) : 0.0;
+          const dip = plant ? ENTRY_DIP * Math.pow(Math.sin(Math.PI * clamp((growRaw - 0.62) / 0.38, 0, 1)), 2) : 0.0;
+          const eDist = ENTRY_DISTANCE * glide - dip;
+          this.stEntry[i * 3] = this.heading[i * 3] * eDist + 0.16 * glide * Math.sin(5.0 * growRaw + this.phase[i]);
+          this.stEntry[i * 3 + 1] = this.heading[i * 3 + 1] * eDist;
+          this.stEntry[i * 3 + 2] = this.heading[i * 3 + 2] * eDist;
+
+          this.stGrow[i] = plant ? (growRaw > 0 ? 1 : 0) : (k === PAPER_M ? smoothstep(0, 1, growRaw) : growRaw);
+          const late = BLOOM_TIMES[0] + 0.35 * this.delay[i] * (BLOOM_TIMES[1] - BLOOM_TIMES[0]);
+          const bloomBase = smoothstep(0, 1, (t - late) / (0.65 * (BLOOM_TIMES[1] - BLOOM_TIMES[0])));
+          const bloom = bloomBase * (1.0 - BREATH * (0.5 - 0.5 * Math.cos(phase + this.phase[i] * 0.3)));
+          this.stBloom[i] = bloom;
+          if (k === TULIP_M) { tulipSum += bloom; tulipCnt++; }
+
+          const sMul = SWAY * (1.0 - glide);
+          this.stSway[i * 3] = sMul * Math.sin(2 * phase + this.phase[i]);
+          this.stSway[i * 3 + 1] = 0;
+          this.stSway[i * 3 + 2] = sMul * Math.cos(phase + this.phase[i]);
+        }
+        return tulipCnt ? tulipSum / tulipCnt : 0;
+      }
+    }
+
+    // =========================================================================
+    // Loose vortex & falling petals
+    // =========================================================================
+    class Petals {
+      constructor() {
+        const rng = new SeededRNG(SEED + 3);
+        this.ROWS = 11;
+        this.COLS = 8;
+        this.ptsPerPetal = this.ROWS * this.COLS;
+        this.shape = new Float32Array(this.ptsPerPetal * 3);
+        this.toneBase = new Float32Array(this.ptsPerPetal * 3);
+
+        for (let r = 0; r < this.ROWS; r++) {
+          const s = r / (this.ROWS - 1);
+          const w = 0.40 * Math.pow(Math.sin(Math.PI * (0.10 + 0.82 * s)), 0.7);
+          for (let c = 0; c < this.COLS; c++) {
+            const u = -1 + (2 * c) / (this.COLS - 1);
+            const idx = (r * this.COLS + c) * 3;
+            this.shape[idx] = w * u;
+            this.shape[idx + 1] = 0.16 * u * u + 0.22 * (s - 0.5) * (s - 0.5);
+            this.shape[idx + 2] = s - 0.5;
+            let rgb = mixRGB(PETAL_BASE, PETAL_PINK, smoothstep(0.0, 0.35, s));
+            rgb = mixRGB(rgb, PETAL_PALE, 0.7 * u * u);
+            this.toneBase[idx] = rgb[0]; this.toneBase[idx + 1] = rgb[1]; this.toneBase[idx + 2] = rgb[2];
+          }
+        }
+        this.normal = computeGridNormals(this.shape, this.ROWS, this.COLS);
+
+        const n = PETAL_COUNT;
+        this.count = n;
+        this.tint = new Float32Array(n);
+        this.size = new Float32Array(n);
+        this.axis = new Float32Array(n * 3);
+        this.angle = new Float32Array(n);
+        this.drift = new Float32Array(n);
+        this.spin = new Int8Array(n);
+        const perm = rng.permutation(n);
+        this.launch = new Float32Array(n);
+        this.around = new Float32Array(n);
+        this.spread = new Float32Array(n);
+        this.start = new Float32Array(n);
+        this.home = new Float32Array(n);
+        this.depth = new Float32Array(n);
+
+        for (let i = 0; i < n; i++) {
+          this.tint[i] = rng.uniform(0.82, 1.05);
+          this.size[i] = rng.uniform(PETAL_SIZE[0], PETAL_SIZE[1]);
+          const a = normalize3(rng.normal(), rng.normal(), rng.normal());
+          this.axis[i * 3] = a[0]; this.axis[i * 3 + 1] = a[1]; this.axis[i * 3 + 2] = a[2];
+          this.angle[i] = rng.uniform(0, TAU);
+          this.drift[i] = rng.uniform(0, TAU);
+          this.spin[i] = 2 + rng.integers(3);
+          this.launch[perm[i]] = (i / Math.max(1, n - 1)) * (1.0 - VORTEX_FLIGHT);
+          this.around[i] = (TAU * (i % VORTEX_ARMS)) / VORTEX_ARMS + rng.normal(0, 0.16);
+          this.spread[i] = rng.uniform(0.92, 1.14);
+          this.start[i] = (i * 0.618) % 1.0;
+          const side = i % 2 === 0 ? 1.0 : -1.0;
+          this.home[i] = side * Math.pow(rng.uniform(0.2, 1.0), 0.6) * VIEW_WIDTH * 0.52;
+          this.depth[i] = i % 4 === 0 ? 2.7 : -3.2;
+        }
+      }
+    }
+
+    // =========================================================================
+    // Main ASCII Scene & Renderer
+    // =========================================================================
+    class ASCIIBouquetApp {
+      constructor(canvas) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext("2d", { alpha: false });
+        this.paused = false;
+        this.seconds = 0.0;
+        this.lastTime = 0;
+        this.dragYaw = 0;
+        this.dragTarget = 0;
+        this.dragging = false;
+        this.lastPointerX = 0;
+
+        this.resize();
+        this.buildScene();
+        this.buildAtlas();
+        this.buildAtmosphere();
+        this.bindEvents();
+        this.lastTime = performance.now();
+        requestAnimationFrame((now) => this.loop(now));
+      }
+
+      resize() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const fit = Math.min(vw / BASE_W, vh / BASE_H);
+        const cssW = Math.max(200, Math.round(BASE_W * fit));
+        const cssH = Math.max(355, Math.round(BASE_H * fit));
+        this.k = cssW / BASE_W;
+        this.width = cssW;
+        this.height = cssH;
+        this.canvas.width = cssW;
+        this.canvas.height = cssH;
+        this.canvas.style.width = `${cssW}px`;
+        this.canvas.style.height = `${cssH}px`;
+
+        // Smart high-performance ASCII cell grid
+        this.cols = clamp(Math.round(cssW / 4.8), 96, 130);
+        this.cellW = Math.max(3, Math.floor(cssW / this.cols));
+        this.cols = Math.floor(cssW / this.cellW);
+        this.cellH = Math.max(4, Math.round(this.cellW * 1.32));
+        this.rows = Math.floor(cssH / this.cellH);
+        this.gridW = this.cols * this.cellW;
+        this.gridH = this.rows * this.cellH;
+        this.gridX = Math.floor((cssW - this.gridW) / 2);
+        this.gridY = Math.floor((cssH - this.gridH) / 2);
+        this.totalCells = this.rows * this.cols;
+
+        this.cx = this.gridW / 2;
+        this.cy = this.gridH / 2;
+        this.focal = (this.gridW * CAMERA_DISTANCE) / VIEW_WIDTH;
+
+        // Offscreen rasterization buffers
+        this.bufCanvas = document.createElement("canvas");
+        this.bufCanvas.width = this.gridW;
+        this.bufCanvas.height = this.gridH;
+        this.bufCtx = this.bufCanvas.getContext("2d", { alpha: false });
+        this.imgData = this.bufCtx.createImageData(this.gridW, this.gridH);
+        this.pixels32 = new Uint32Array(this.imgData.data.buffer);
+
+        // Z-buffer & shading buffers
+        this.nearBuf = new Float32Array(this.totalCells);
+        this.colSum = new Float32Array(this.totalCells * 3);
+        this.cntBuf = new Int32Array(this.totalCells);
+        this.matBuf = new Int8Array(this.totalCells);
+        this.depthTmp = new Float32Array(this.totalCells);
+        this.blurTmp = new Float32Array(this.totalCells);
+        this.blurDst = new Float32Array(this.totalCells);
+        this.cellOutR = new Uint8Array(this.totalCells);
+        this.cellOutG = new Uint8Array(this.totalCells);
+        this.cellOutB = new Uint8Array(this.totalCells);
+        this.cellChar = new Int32Array(this.totalCells);
+      }
+
+      buildScene() {
+        const spacing = (1.12 * this.cellW) / this.focal * CAMERA_DISTANCE;
+        this.bouquet = new Bouquet(spacing);
+        this.petals = new Petals();
+      }
+
+      buildAtlas() {
+        const set = new Set();
+        for (const group of TOKENS) {
+          for (const str of group) {
+            for (const ch of str) set.add(ch);
+          }
+        }
+        const chars = Array.from(set).sort();
+        this.blankIdx = chars.indexOf(" ");
+        this.charMap = new Map();
+        chars.forEach((c, i) => this.charMap.set(c, i));
+
+        this.tokenIds = TOKENS.flat().map((str) => {
+          const arr = new Int32Array(str.length);
+          for (let i = 0; i < str.length; i++) arr[i] = this.charMap.get(str[i]);
+          return arr;
+        });
+
+        // Pre-render grayscale intensity (0..1) for every glyph
+        const tmp = document.createElement("canvas");
+        tmp.width = this.cellW;
+        tmp.height = this.cellH;
+        const tctx = tmp.getContext("2d");
+        const fontSize = Math.max(6, Math.round(this.cellH * 0.92));
+        tctx.font = `700 ${fontSize}px ${FONT_STACK}`;
+        tctx.textAlign = "center";
+        tctx.textBaseline = "middle";
+
+        this.atlas = new Float32Array(chars.length * this.cellW * this.cellH);
+        const cellPixels = this.cellW * this.cellH;
+        for (let i = 0; i < chars.length; i++) {
+          tctx.fillStyle = "#000";
+          tctx.fillRect(0, 0, this.cellW, this.cellH);
+          tctx.fillStyle = "#fff";
+          tctx.fillText(chars[i], this.cellW / 2, this.cellH / 2 + 0.5);
+          const d = tctx.getImageData(0, 0, this.cellW, this.cellH).data;
+          const base = i * cellPixels;
+          for (let p = 0; p < cellPixels; p++) {
+            const ink = d[p * 4] / 255.0;
+            this.atlas[base + p] = CELL_FILL + (1.0 - CELL_FILL) * ink;
+          }
+        }
+      }
+
+      buildAtmosphere() {
+        const rng = new SeededRNG(SEED + 1);
+        this.rayW = 72;
+        this.rayH = 128;
+        this.rayCanvas = document.createElement("canvas");
+        this.rayCanvas.width = this.rayW;
+        this.rayCanvas.height = this.rayH;
+        this.rayCtx = this.rayCanvas.getContext("2d");
+        this.rayImg = this.rayCtx.createImageData(this.rayW, this.rayH);
+
+        const total = this.rayW * this.rayH;
+        this.rayAngle = new Float32Array(total);
+        this.rayFade = new Float32Array(total);
+        this.rayHalo = new Float32Array(total);
+        this.grain = new Float32Array(total);
+
+        const aspect = BASE_H / BASE_W;
+        for (let y = 0; y < this.rayH; y++) {
+          const ny = (y / (this.rayH - 1)) * aspect;
+          for (let x = 0; x < this.rayW; x++) {
+            const nx = x / (this.rayW - 1);
+            const i = y * this.rayW + x;
+            this.rayAngle[i] = Math.atan2(ny + 0.20, nx + 0.25);
+            this.rayFade[i] = smoothstep(2.0, 0.25, Math.hypot(nx + 0.25, ny + 0.20));
+            this.rayHalo[i] = Math.exp(-((nx - 0.5) * (nx - 0.5) / 0.16 + (ny - 0.72) * (ny - 0.72) / 0.30));
+            this.grain[i] = rng.random();
+          }
+        }
+
+        this.dust = new Float32Array(DUST_COUNT * 4);
+        this.dustSpeed = new Int8Array(DUST_COUNT);
+        this.dustChar = new Array(DUST_COUNT);
+        const dChars = [".", "+", "*"];
+        for (let i = 0; i < DUST_COUNT; i++) {
+          const glow = rng.random();
+          this.dust[i * 4] = rng.random();
+          this.dust[i * 4 + 1] = rng.random();
+          this.dust[i * 4 + 2] = rng.random();
+          this.dust[i * 4 + 3] = glow;
+          this.dustSpeed[i] = 1 + rng.integers(2);
+          this.dustChar[i] = dChars[Math.floor(glow * 3)];
+        }
+      }
+
+      bindEvents() {
+        window.addEventListener("resize", () => {
+          this.resize();
+          this.buildScene();
+          this.buildAtlas();
+        });
+
+        // Mouse/touch gentle horizontal drag to peek around bouquet
+        this.canvas.addEventListener("pointerdown", (e) => {
+          this.dragging = true;
+          this.lastPointerX = e.clientX;
+          this.canvas.setPointerCapture(e.pointerId);
+        });
+        this.canvas.addEventListener("pointermove", (e) => {
+          if (!this.dragging) return;
+          const dx = e.clientX - this.lastPointerX;
+          this.lastPointerX = e.clientX;
+          this.dragTarget = clamp(this.dragTarget + dx * 0.008, -0.75, 0.75);
+        });
+        const endDrag = () => { this.dragging = false; this.dragTarget = 0; };
+        this.canvas.addEventListener("pointerup", endDrag);
+        this.canvas.addEventListener("pointercancel", endDrag);
+
+        window.addEventListener("keydown", (e) => {
+          if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+          if (e.code === "Space") {
+            e.preventDefault();
+            this.togglePause();
+          } else if (e.key === "r" || e.key === "R") {
+            this.replay();
+          }
+        });
+      }
+
+      togglePause() {
+        this.paused = !this.paused;
+        const icon = document.getElementById("playIcon");
+        if (this.paused) {
+          icon.innerHTML = '<polygon points="6 4 20 12 6 20 6 4"></polygon>';
+        } else {
+          icon.innerHTML = '<rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect>';
+        }
+      }
+
+      replay() {
+        this.seconds = 0.0;
+        if (this.paused) this.togglePause();
+      }
+
+      loop(now) {
+        const dt = Math.min((now - this.lastTime) / 1000.0, 0.1);
+        this.lastTime = now;
+        if (!this.paused) {
+          this.seconds += dt;
+        }
+        this.dragYaw += (this.dragTarget - this.dragYaw) * Math.min(1, dt * 6);
+        this.renderFrame(this.seconds);
+        requestAnimationFrame((n) => this.loop(n));
+      }
+
+      renderFrame(seconds) {
+        const phase = (TAU * (seconds - INTRO_SECONDS)) / LOOP_SECONDS;
+        const tRaw = INTRO_SECONDS > 0 ? seconds / INTRO_SECONDS : 1.0;
+        const t = Math.min(tRaw, 1.0);
+
+        // Camera view matrix (yaw + tilt)
+        const yaw = ((TURN_ANGLE * Math.PI) / 180) * Math.sin(phase) + this.dragYaw;
+        const tilt = (CAMERA_TILT * Math.PI) / 180;
+        const cy = Math.cos(yaw), sy = Math.sin(yaw);
+        const cx = Math.cos(tilt), sx = Math.sin(tilt);
+        // Combined transpose rotation matching boqute.py `pos @ view(phase)`
+        const r00 = cy,      r01 = sx * sy,  r02 = -cx * sy;
+        const r10 = 0,       r11 = cx,       r12 = sx;
+        const r20 = sy,      r21 = -sx * cy, r22 = cx * cy;
+
+        const bq = this.bouquet;
+        const bloomMean = bq.updateState(t, phase);
+
+        // Clear buffers
+        this.nearBuf.fill(Infinity);
+        this.colSum.fill(0);
+        this.cntBuf.fill(0);
+        this.matBuf.fill(EMPTY_M);
+
+        const cols = this.cols, rows = this.rows;
+        const cW = this.cellW, cH = this.cellH;
+        const focal = this.focal, cxP = this.cx, cyP = this.cy;
+        const acrossSin = SUN_DRIFT * Math.sin(phase);
+
+        // Helper to shade & splat a single point into the cell z-buffer
+        const splatPoint = (wx, wy, wz, nx, ny, nz, cr, cg, cb, mat, fresh) => {
+          const depth = CAMERA_DISTANCE - wz;
+          if (depth <= 1.0) return;
+          const sc = focal / depth;
+          const px = cxP + sc * wx;
+          const py = cyP - sc * (wy - CENTER_HEIGHT);
+          const col = Math.floor(px / cW);
+          const row = Math.floor(py / cH);
+          if (col < 0 || col >= cols || row < 0 || row >= rows) return;
+          const ci = row * cols + col;
+          const prevNear = this.nearBuf[ci];
+          if (depth > prevNear + 0.045) return;
+
+          // If strictly closer by more than tolerance, reset cell accumulation
+          if (depth < prevNear - 0.045) {
+            this.nearBuf[ci] = depth;
+            this.matBuf[ci] = mat;
+            this.colSum[ci * 3] = 0;
+            this.colSum[ci * 3 + 1] = 0;
+            this.colSum[ci * 3 + 2] = 0;
+            this.cntBuf[ci] = 0;
+          } else {
+            if (depth < prevNear) {
+              this.nearBuf[ci] = depth;
+              this.matBuf[ci] = mat;
+            }
+          }
+
+          // Two-sided normal flip toward camera
+          let vx = -wx, vy = -wy, vz = CAMERA_DISTANCE - wz;
+          const vd = Math.hypot(vx, vy, vz) || 1;
+          vx /= vd; vy /= vd; vz /= vd;
+          let nnx = nx, nny = ny, nnz = nz;
+          const nd = Math.hypot(nnx, nny, nnz) || 1;
+          nnx /= nd; nny /= nd; nnz /= nd;
+          if (nnx * vx + nny * vy + nnz * vz < 0) {
+            nnx = -nnx; nny = -nny; nnz = -nnz;
+          }
+
+          const nDotL = nnx * KEY_X + nny * KEY_Y + nnz * KEY_Z;
+          const diffuse = Math.max((nDotL + 0.30) / 1.30, 0.0);
+          let hx = KEY_X + vx, hy = KEY_Y + vy, hz = KEY_Z + vz;
+          const hd = Math.hypot(hx, hy, hz) || 1;
+          const mirror = Math.max((nnx * hx + nny * hy + nnz * hz) / hd, 0.0);
+          const specPow = Math.pow(mirror, 20);
+
+          const shine = SHINE_TABLE[mat];
+          const amb = AMBIENT_TABLE[mat];
+          const across = wx * 0.80 + wy * 0.60 - wz * 0.25 + acrossSin;
+          const sun = smoothstep(-0.35, 0.35, Math.sin(across * 1.55 + 0.9) + 0.45);
+          const isTrans = mat === TULIP_M || mat === PETAL_M || mat === LEAF_M;
+          const through = isTrans ? Math.max(-nDotL, 0.0) : 0.0;
+          const light = (amb + (1.12 - amb) * diffuse + TRANSLUCENCY * through) * (1.0 - SUN_SHADOW * (1.0 - sun));
+
+          const sR = (SHADE_COLOR[0] + (SUN_COLOR[0] - SHADE_COLOR[0]) * sun) / 255.0;
+          const sG = (SHADE_COLOR[1] + (SUN_COLOR[1] - SHADE_COLOR[1]) * sun) / 255.0;
+          const sB = (SHADE_COLOR[2] + (SUN_COLOR[2] - SHADE_COLOR[2]) * sun) / 255.0;
+          const specAdd = 255.0 * shine * sun * specPow;
+
+          this.colSum[ci * 3] += cr * light * sR + specAdd + GLOW_COLOR[0] * fresh;
+          this.colSum[ci * 3 + 1] += cg * light * sG + specAdd + GLOW_COLOR[1] * fresh;
+          this.colSum[ci * 3 + 2] += cb * light * sB + specAdd + GLOW_COLOR[2] * fresh;
+          this.cntBuf[ci]++;
+        };
+
+        // 1. Splat bouquet points
+        const knotX = KNOT[0], knotY = KNOT[1], knotZ = KNOT[2];
+        const bCount = bq.count;
+        const bOff = bq.offset, bLoc = bq.local, bOpen = bq.opening;
+        const bNrm = bq.nrm, bNrmO = bq.nrmOpen, bCol = bq.color;
+        const bMat = bq.material, bItem = bq.item, bArr = bq.arrive, bBend = bq.bend;
+        const stGrow = bq.stGrow, stBloom = bq.stBloom, stSway = bq.stSway, stEntry = bq.stEntry;
+        const introFade = t < 1 ? smoothstep(1.0, 0.85, t) : 0;
+
+        for (let i = 0; i < bCount; i++) {
+          const it = bItem[i];
+          const mat = bMat[i];
+          let part = 1.0;
+          if (t < 1) {
+            part = stGrow[it];
+            if (part <= 0.0 || bArr[i] > 1.25 * part) continue;
+          }
+          const opened = stBloom[it];
+          const i3 = i * 3;
+          let spread = 1.0;
+          if (t < 1 && mat === PAPER_M) {
+            spread = 0.30 + 0.70 * part;
+          }
+          const bend = bBend[i];
+          let lx = knotX + bOff[i3] * spread + bLoc[i3] + bOpen[i3] * opened + stSway[it * 3] * bend;
+          let ly = knotY + bOff[i3 + 1] + bLoc[i3 + 1] + bOpen[i3 + 1] * opened + stSway[it * 3 + 1] * bend;
+          let lz = knotZ + bOff[i3 + 2] * spread + bLoc[i3 + 2] + bOpen[i3 + 2] * opened + stSway[it * 3 + 2] * bend;
+          if (t < 1) {
+            lx += stEntry[it * 3];
+            ly += stEntry[it * 3 + 1];
+            lz += stEntry[it * 3 + 2];
+          }
+          // Rotate by camera view
+          const wx = lx * r00 + ly * r10 + lz * r20;
+          const wy = lx * r01 + ly * r11 + lz * r21;
+          const wz = lx * r02 + ly * r12 + lz * r22;
+
+          const nx0 = bNrm[i3] + (bNrmO[i3] - bNrm[i3]) * opened;
+          const ny0 = bNrm[i3 + 1] + (bNrmO[i3 + 1] - bNrm[i3 + 1]) * opened;
+          const nz0 = bNrm[i3 + 2] + (bNrmO[i3 + 2] - bNrm[i3 + 2]) * opened;
+          const nx = nx0 * r00 + ny0 * r10 + nz0 * r20;
+          const ny = nx0 * r01 + ny0 * r11 + nz0 * r21;
+          const nz = nx0 * r02 + ny0 * r12 + nz0 * r22;
+
+          let fresh = 0.0;
+          if (t < 1) {
+            if (mat === PAPER_M) {
+              fresh = GROW_GLOW * Math.exp(-(1.25 * part - bArr[i]) / 0.07) * smoothstep(1.0, 0.8, part);
+            } else if (mat === TULIP_M) {
+              fresh = GROW_GLOW * 0.75 * opened * (1.0 - opened) * introFade;
+            }
+          }
+          splatPoint(wx, wy, wz, nx, ny, nz, bCol[i3], bCol[i3 + 1], bCol[i3 + 2], mat, fresh);
+        }
+
+        // 2. Splat vortex & falling petals
+        const pt = this.petals;
+        const pCount = t < 1 ? PETAL_COUNT : FALLING_PETALS;
+        const tiltRad = (CAMERA_TILT * Math.PI) / 180;
+        const ct = Math.cos(tiltRad), st = Math.sin(tiltRad);
+        const pFresh = t < 1 ? 0.14 * (1.0 - smoothstep(0.6, 1.0, t)) : 0;
+
+        for (let i = 0; i < pCount; i++) {
+          const fall = (pt.start[i] + phase / TAU) % 1.0;
+          const fx = pt.home[i] + 0.40 * Math.sin(phase + pt.drift[i]) + 0.14 * Math.sin(3 * phase + pt.drift[i]);
+          let px = fx, py = 5.7 - 11.6 * fall, pz = pt.depth[i];
+          let sz = pt.size[i] * smoothstep(0.0, 0.03, fall) * smoothstep(1.0, 0.97, fall);
+          let ang = pt.angle[i] + pt.spin[i] * phase;
+
+          if (t < 1) {
+            const p = clamp((t - pt.launch[i]) / VORTEX_FLIGHT, 0.0, 1.0);
+            const orbit = pt.around[i] + TAU * VORTEX_TURNS * Math.pow(p, 0.85);
+            const rad = pt.spread[i] * (1.30 + 2.30 * Math.pow(p, 0.75));
+            const height = -5.4 + 11.6 * Math.pow(p, 1.15);
+            const toward = rad * Math.cos(orbit);
+            const swX = rad * Math.sin(orbit);
+            const swY = height * ct - toward * st;
+            const swZ = height * st + toward * ct;
+            const settle = i < FALLING_PETALS ? smoothstep(0.50, 1.0, t) : 0;
+            px = lerp(swX, px, settle);
+            py = lerp(swY, py, settle);
+            pz = lerp(swZ, pz, settle);
+            sz = sz * settle + pt.size[i] * smoothstep(0.0, 0.08, p) * smoothstep(1.0, 0.94, p) * (1 - settle);
+            if (i < FALLING_PETALS) sz *= smoothstep(0.15, 0.9, Math.abs(2 * settle - 1));
+            ang += 5.0 * p;
+          }
+          sz *= 1.0 - smoothstep(0.2, -0.5, px) * smoothstep(-4.0, -4.7, py);
+          if (sz <= 0.01) continue;
+
+          // Rodrigues spin matrix
+          const ax = pt.axis[i * 3], ay = pt.axis[i * 3 + 1], az = pt.axis[i * 3 + 2];
+          const ca = Math.cos(ang), sa = Math.sin(ang), oc = 1 - ca;
+          const m00 = ca + ax * ax * oc,      m01 = ax * ay * oc - az * sa, m02 = ax * az * oc + ay * sa;
+          const m10 = ay * ax * oc + az * sa, m11 = ca + ay * ay * oc,      m12 = ay * az * oc - ax * sa;
+          const m20 = az * ax * oc - ay * sa, m21 = az * ay * oc + ax * sa, m22 = ca + az * az * oc;
+          const tn = pt.tint[i];
+
+          for (let q = 0; q < pt.ptsPerPetal; q++) {
+            const q3 = q * 3;
+            const sx = pt.shape[q3] * sz, sy = pt.shape[q3 + 1] * sz, sZ = pt.shape[q3 + 2] * sz;
+            const wx = px + m00 * sx + m01 * sy + m02 * sZ;
+            const wy = py + m10 * sx + m11 * sy + m12 * sZ;
+            const wz = pz + m20 * sx + m21 * sy + m22 * sZ;
+            const nx = m00 * pt.normal[q3] + m01 * pt.normal[q3 + 1] + m02 * pt.normal[q3 + 2];
+            const ny = m10 * pt.normal[q3] + m11 * pt.normal[q3 + 1] + m12 * pt.normal[q3 + 2];
+            const nz = m20 * pt.normal[q3] + m21 * pt.normal[q3 + 1] + m22 * pt.normal[q3 + 2];
+            splatPoint(
+              wx, wy, wz, nx, ny, nz,
+              pt.toneBase[q3] * tn, pt.toneBase[q3 + 1] * tn, pt.toneBase[q3 + 2] * tn,
+              PETAL_M, pFresh
+            );
+          }
+        }
+
+        // 3. Depth-based ambient occlusion + silhouette outline darkening
+        for (let i = 0; i < this.totalCells; i++) {
+          const isLoose = this.matBuf[i] === PETAL_M;
+          const d = Number.isFinite(this.nearBuf[i]) && !isLoose ? this.nearBuf[i] : 99.0;
+          this.depthTmp[i] = Math.min(d, CAMERA_DISTANCE + 3.0);
+        }
+        const aoRad = Math.max(2, Math.round((0.16 / VIEW_WIDTH) * cols));
+        boxBlur2D(this.depthTmp, this.blurDst, this.blurTmp, rows, cols, aoRad);
+
+        const fadeIn = 0.55 + 0.45 * smoothstep(0.0, 0.7, t);
+        let letters = 0;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const ci = r * cols + c;
+            const mat = this.matBuf[ci];
+            const cnt = this.cntBuf[ci];
+            if (cnt === 0 || mat === EMPTY_M) {
+              this.cellChar[ci] = this.blankIdx;
+              this.cellOutR[ci] = 0; this.cellOutG[ci] = 0; this.cellOutB[ci] = 0;
+              continue;
+            }
+            let mult = BRIGHTNESS * fadeIn;
+            if (mat !== PETAL_M) {
+              const filled = this.depthTmp[ci];
+              const up = r > 0 ? this.depthTmp[ci - cols] : 99.0;
+              const dn = r < rows - 1 ? this.depthTmp[ci + cols] : 99.0;
+              const lf = c > 0 ? this.depthTmp[ci - 1] : 99.0;
+              const rt = c < cols - 1 ? this.depthTmp[ci + 1] : 99.0;
+              const closest = Math.min(up, dn, lf, rt);
+              const soft = 1.0 - OCCLUSION * smoothstep(0.02, 0.85, filled - this.blurDst[ci]);
+              const edge = 1.0 - OUTLINE * smoothstep(0.06, 0.35, filled - closest);
+              mult *= soft * edge;
+            }
+            let cr = (this.colSum[ci * 3] / cnt) * mult;
+            let cg = (this.colSum[ci * 3 + 1] / cnt) * mult;
+            let cb = (this.colSum[ci * 3 + 2] / cnt) * mult;
+            const peak = Math.max(cr, cg, cb, 255.0);
+            const norm = 255.0 / peak;
+            cr = clamp(cr * norm, 0, 255);
+            cg = clamp(cg * norm, 0, 255);
+            cb = clamp(cb * norm, 0, 255);
+
+            const lum = cr * 0.30 + cg * 0.59 + cb * 0.11;
+            if (lum < 6) {
+              this.cellChar[ci] = this.blankIdx;
+              this.cellOutR[ci] = 0; this.cellOutG[ci] = 0; this.cellOutB[ci] = 0;
+            } else {
+              const tier = (lum > 52 ? 1 : 0) + (lum > 118 ? 1 : 0);
+              const tok = this.tokenIds[mat * 3 + tier];
+              this.cellChar[ci] = tok[(c + 5 * r) % tok.length];
+              this.cellOutR[ci] = cr;
+              this.cellOutG[ci] = cg;
+              this.cellOutB[ci] = cb;
+              letters++;
+            }
+          }
+        }
+
+        // 4. Blit tinted glyph atlas directly into ImageData Uint32Array buffer
+        const pix = this.pixels32;
+        const gW = this.gridW;
+        const cellPixels = cW * cH;
+        const atlas = this.atlas;
+        for (let r = 0; r < rows; r++) {
+          const yBase = r * cH;
+          for (let c = 0; c < cols; c++) {
+            const ci = r * cols + c;
+            const ch = this.cellChar[ci];
+            const xBase = c * cW;
+            if (ch === this.blankIdx) {
+              for (let y = 0; y < cH; y++) {
+                const rowOff = (yBase + y) * gW + xBase;
+                for (let x = 0; x < cW; x++) pix[rowOff + x] = 0xFF000000;
+              }
+              continue;
+            }
+            const cr = this.cellOutR[ci], cg = this.cellOutG[ci], cb = this.cellOutB[ci];
+            const aBase = ch * cellPixels;
+            for (let y = 0; y < cH; y++) {
+              const rowOff = (yBase + y) * gW + xBase;
+              const gRow = aBase + y * cW;
+              for (let x = 0; x < cW; x++) {
+                const g = atlas[gRow + x];
+                const rr = (cr * g) | 0;
+                const gg = (cg * g) | 0;
+                const bb = (cb * g) | 0;
+                pix[rowOff + x] = (0xFF000000) | (bb << 16) | (gg << 8) | rr;
+              }
+            }
+          }
+        }
+        this.bufCtx.putImageData(this.imgData, 0, 0);
+
+        // 5. Draw animated golden sunset light rays + grain onto main canvas
+        this.drawRays(phase, t);
+
+        // 6. Composite ASCII bouquet with lighten/max blend
+        const ctx = this.ctx;
+        ctx.save();
+        ctx.globalCompositeOperation = "lighten";
+        ctx.drawImage(this.bufCanvas, this.gridX, this.gridY);
+        ctx.restore();
+
+        // 7. Drifting sparkling golden dust glyphs strictly over empty cells
+        this.drawDust(phase, t);
+
+        // 8. Bottom-left exact HUD
+        this.drawHUD(bloomMean, letters);
+      }
+
+      drawRays(phase, t) {
+        const d = this.rayImg.data;
+        const rLen = this.rayW * this.rayH;
+        const strength = RAY_LIGHT * smoothstep(0.15, 0.95, t);
+        const s1 = 0.9 * Math.sin(phase);
+        const s2 = -1.3 * Math.sin(phase + 1.0);
+        const rR = RAY_COLOR[0], rG = RAY_COLOR[1], rB = RAY_COLOR[2];
+        const bgR = BACKGROUND[0], bgG = BACKGROUND[1], bgB = BACKGROUND[2];
+
+        for (let i = 0; i < rLen; i++) {
+          const ang = this.rayAngle[i];
+          const shafts = clamp(0.5 + 0.28 * Math.sin(ang * 23 + s1) + 0.22 * Math.sin(ang * 41 + s2), 0, 1);
+          const glow = strength * (0.75 * shafts * shafts * this.rayFade[i] + 0.55 * this.rayHalo[i]);
+          const gr = this.grain[i];
+          d[i * 4] = clamp(Math.max(glow * rR, bgR) + gr, 0, 255);
+          d[i * 4 + 1] = clamp(Math.max(glow * rG, bgG) + gr, 0, 255);
+          d[i * 4 + 2] = clamp(Math.max(glow * rB, bgB) + gr, 0, 255);
+          d[i * 4 + 3] = 255;
+        }
+        this.rayCtx.putImageData(this.rayImg, 0, 0);
+        this.ctx.drawImage(this.rayCanvas, 0, 0, this.width, this.height);
+      }
+
+      drawDust(phase, t) {
+        const ctx = this.ctx;
+        const turn = phase / TAU;
+        const fade = smoothstep(0.3, 1.0, t);
+        const fontSize = Math.max(8, Math.round(DUST_SIZE * this.k));
+        ctx.font = `400 ${fontSize}px ${FONT_STACK}`;
+        ctx.fillStyle = DUST_COLOR;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        for (let i = 0; i < DUST_COUNT; i++) {
+          const x = this.dust[i * 4];
+          const y = this.dust[i * 4 + 1];
+          const off = this.dust[i * 4 + 2];
+          const glow = this.dust[i * 4 + 3];
+          let at = (y - this.dustSpeed[i] * turn) % 1.0;
+          if (at < 0) at += 1.0;
+          const px = (x + 0.02 * Math.sin(phase + TAU * off)) * this.width;
+          const py = at * this.height;
+          const row = Math.floor((py - this.gridY) / this.cellH);
+          const col = Math.floor((px - this.gridX) / this.cellW);
+          if (row >= 0 && row < this.rows && col >= 0 && col < this.cols && this.matBuf[row * this.cols + col] !== EMPTY_M) {
+            continue;
+          }
+          const shine = Math.pow(0.5 + 0.5 * Math.sin(3 * phase + TAU * glow), 2) * Math.sin(Math.PI * at) * fade;
+          if (shine < 0.03) continue;
+          ctx.globalAlpha = shine;
+          ctx.fillText(this.dustChar[i], px, py);
+        }
+        ctx.globalAlpha = 1.0;
+      }
+
+      drawHUD(bloom, letters) {
+        const ctx = this.ctx;
+        const size = Math.max(11, Math.round(HUD_SIZE * this.k));
+        const margin = Math.round(HUD_MARGIN * this.k);
+        const lineH = Math.round(size * 1.38);
+        ctx.font = `400 ${size}px ${FONT_STACK}`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+
+        const bloomPct = `${Math.round(bloom * 100)}%`.padStart(4, " ");
+        const lines = [
+          [username, HUD_COLOR],
+          [`tulips ${TULIPS.length}   bloom ${bloomPct}`, HUD_DIM],
+          [`letters ${letters.toLocaleString("en-US")}`, HUD_DIM]
+        ];
+        const top = this.height - margin - lineH * lines.length;
+        for (let i = 0; i < lines.length; i++) {
+          ctx.fillStyle = lines[i][1];
+          ctx.fillText(lines[i][0], margin, top + i * lineH);
+        }
+      }
+    }
+
+    // Boot application
+    const app = new ASCIIBouquetApp(document.getElementById("scene"));
+
+    // Wire subtle floating UI controls
+    const playBtn = document.getElementById("playBtn");
+    const replayBtn = document.getElementById("replayBtn");
+    const shareBtn = document.getElementById("shareBtn");
+    const popover = document.getElementById("popover");
+    const nameInput = document.getElementById("nameInput");
+    const copyUrlBtn = document.getElementById("copyUrlBtn");
+    const closePopBtn = document.getElementById("closePopBtn");
+    const controls = document.getElementById("controls");
+    const toast = document.getElementById("toast");
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add("show");
+      setTimeout(() => toast.classList.remove("show"), 2000);
+    }
+
+    playBtn.addEventListener("click", () => app.togglePause());
+    replayBtn.addEventListener("click", () => app.replay());
+    shareBtn.addEventListener("click", () => {
+      const open = popover.classList.toggle("open");
+      controls.classList.toggle("active", open);
+      if (open) {
+        nameInput.value = username;
+        nameInput.focus();
+      }
+    });
+    closePopBtn.addEventListener("click", () => {
+      popover.classList.remove("open");
+      controls.classList.remove("active");
+    });
+    nameInput.addEventListener("input", () => {
+      const val = nameInput.value.trim();
+      username = val || "flowersfor.Anjali";
+    });
+    copyUrlBtn.addEventListener("click", () => {
+      const url = new URL(window.location.href);
+      url.searchParams.set("for", nameInput.value.trim() || username);
+      const text = url.toString();
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showToast("Share URL copied!");
+      } catch (e) {
+        showToast("URL ready in address bar");
+      }
+      document.body.removeChild(ta);
+    });
+  })();
+  </script>
+</body>
+</html>
